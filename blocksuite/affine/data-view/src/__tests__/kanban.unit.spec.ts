@@ -559,6 +559,33 @@ describe('kanban', () => {
     });
   });
 
+  describe('group-by property', () => {
+    it('matches only the property the board is grouped by', () => {
+      const view = {
+        groupBy$: {
+          value: { type: 'groupBy', columnId: 'status', name: 'select' },
+        },
+      } as unknown as KanbanSingleView;
+
+      expect(
+        KanbanSingleView.prototype.isGroupByProperty.call(view, 'status')
+      ).toBe(true);
+      expect(
+        KanbanSingleView.prototype.isGroupByProperty.call(view, 'title')
+      ).toBe(false);
+    });
+
+    it('matches nothing when the board is not grouped', () => {
+      const view = {
+        groupBy$: { value: undefined },
+      } as unknown as KanbanSingleView;
+
+      expect(
+        KanbanSingleView.prototype.isGroupByProperty.call(view, 'status')
+      ).toBe(false);
+    });
+  });
+
   describe('drag indicator', () => {
     it('shows drop preview when insert position exists', () => {
       const controller = createDragController();
