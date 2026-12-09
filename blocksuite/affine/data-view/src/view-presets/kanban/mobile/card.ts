@@ -45,17 +45,6 @@ const styles = css`
     line-height: var(--data-view-cell-text-line-height);
   }
 
-  .mobile-card-header-icon {
-    padding: 4px;
-    background-color: var(--affine-background-secondary-color);
-    display: flex;
-    align-items: center;
-    border-radius: 4px;
-    width: max-content;
-    font-size: 16px;
-    color: ${unsafeCSSVarV2('icon/primary')};
-  }
-
   .mobile-card-body {
     display: flex;
     flex-direction: column;
@@ -143,19 +132,7 @@ export class MobileKanbanCard extends SignalWatcher(
       'mobile-card-header': true,
       'mobile-has-divider': columns.length > 0,
     });
-    return html`
-      <div class="${classList}">${this.renderTitle()} ${this.renderIcon()}</div>
-    `;
-  }
-
-  private renderIcon() {
-    const icon = this.view.getHeaderIcon(this.cardId);
-    if (!icon) {
-      return;
-    }
-    return html` <div class="mobile-card-header-icon">
-      ${icon.cellGetOrCreate(this.cardId).value$.value}
-    </div>`;
+    return html` <div class="${classList}">${this.renderTitle()}</div> `;
   }
 
   private renderOps() {

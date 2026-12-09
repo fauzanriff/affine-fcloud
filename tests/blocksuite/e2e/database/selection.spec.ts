@@ -366,7 +366,7 @@ test.describe('kanban view selection', () => {
     await assertKanbanCellSelected(page, {
       groupIndex: 0,
       cardIndex: 0,
-      cellIndex: 2,
+      cellIndex: 1,
     });
   });
 
@@ -394,7 +394,7 @@ test.describe('kanban view selection', () => {
     await assertKanbanCellSelected(page, {
       groupIndex: 0,
       cardIndex: 1,
-      cellIndex: 2,
+      cellIndex: 1,
     });
 
     await pressArrowDown(page);

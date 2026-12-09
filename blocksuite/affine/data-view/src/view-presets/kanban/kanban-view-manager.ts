@@ -362,6 +362,11 @@ export class KanbanSingleView extends SingleViewBase<KanbanViewData> {
     );
   }
 
+  /** Whether the property is the one the board is currently grouped by. */
+  isGroupByProperty(columnId: string) {
+    return this.groupBy$.value?.columnId === columnId;
+  }
+
   isShow(rowId: string): boolean {
     if (this.filter$.value?.conditions.length) {
       const rowMap = Object.fromEntries(
