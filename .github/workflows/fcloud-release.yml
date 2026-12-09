@@ -1,0 +1,114 @@
+# Build the patched AFFiNE image and hand it to the infra repo for deployment.
+#
+# Trigger: push a tag `v<base>-fcloud.<n>` on a `release/<base>-fcloud` branch,
+# e.g. v0.27.4-fcloud.2. <base> is the official AFFiNE release the branch is
+# cut from; only the web frontend is rebuilt, the server is the official image.
+#
+# Needs:
+#   secret   INFRA_DISPATCH_TOKEN  fine-grained token: Contents read/write on the infra repo only
+#   variable INFRA_REPO            e.g. fauzanriff/fauzan-cloud-infra
+name: fcloud release
+
+on:
+  push:
+    tags: ['v*-fcloud.*']
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: fcloud-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read versions from the tag
+        id: v
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if ! [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-fcloud\.[0-9]+$ ]]; then
+            echo "::error::Tag $tag is not v<x.y.z>-fcloud.<n>"; exit 1
+          fi
+          base="${BASH_REMATCH[1]}"
+          # The tag must be on the matching release branch, so a stray tag on
+          # canary can't ship canary's frontend against an older server.
+          if ! git branch -r --contains "$GITHUB_SHA" | grep -qx "  origin/release/${base}-fcloud"; then
+            echo "::error::$tag is not on origin/release/${base}-fcloud"; exit 1
+          fi
+          {
+            echo "version=${tag#v}"
+            echo "base_version=$base"
+            echo "base_image=ghcr.io/toeverything/affine:$base"
+            echo "image=ghcr.io/${GITHUB_REPOSITORY,,}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set app version
+        uses: ./.github/actions/setup-version
+        with:
+          app-version: ${{ steps.v.outputs.base_version }}
+
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node
+        with:
+          electron-install: false
+
+      - name: Build web
+        run: yarn affine @affine/web build
+        env:
+          BUILD_TYPE: stable
+
+      - name: Drop sourcemaps
+        run: find packages/frontend/apps/web/dist -name '*.map' -delete
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: packages/frontend/apps/web/dist
+          file: .github/fcloud/Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ steps.v.outputs.image }}:${{ steps.v.outputs.version }}
+          build-args: |
+            BASE_IMAGE=${{ steps.v.outputs.base_image }}
+            FRONTEND_COMMIT=${{ github.sha }}
+
+      - name: Trigger the production deploy
+        env:
+          GH_TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
+          INFRA_REPO: ${{ vars.INFRA_REPO }}
+          IMAGE: ${{ steps.v.outputs.image }}
+          VERSION: ${{ steps.v.outputs.version }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          BASE_IMAGE: ${{ steps.v.outputs.base_image }}
+        run: |
+          gh api "repos/${INFRA_REPO}/dispatches" \
+            -f event_type=affine-release \
+            -f "client_payload[image]=${IMAGE}" \
+            -f "client_payload[version]=${VERSION}" \
+            -f "client_payload[digest]=${DIGEST}" \
+            -f "client_payload[base_image]=${BASE_IMAGE}" \
+            -f "client_payload[frontend_commit]=${GITHUB_SHA}"
+          {
+            echo "### ${IMAGE}:${VERSION}"
+            echo "Digest \`${DIGEST}\`, base \`${BASE_IMAGE}\`."
+            echo "Deploy waits for approval in ${INFRA_REPO} (Actions → deploy-affine)."
+          } >> "$GITHUB_STEP_SUMMARY"
