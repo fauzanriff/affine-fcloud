@@ -31,6 +31,8 @@ type CalendarViewDataShape = {
   card: {
     titleColumnId?: string;
     visiblePropertyIds: string[];
+    /** Select or multi-select property whose option colors tint row entries. */
+    colorColumnId?: string;
   };
   sources: {
     workspaceCalendar?: CalendarWorkspaceSourceConfig;
