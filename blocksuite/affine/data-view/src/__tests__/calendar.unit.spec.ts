@@ -27,6 +27,7 @@ const createCalendarView = (options?: {
   linkedDocTitles?: Record<string, string>;
   visiblePropertyIds?: string[];
   externalFactories?: Map<unknown, unknown>;
+  propertyData?: Record<string, unknown>;
 }) => {
   const rows = signal(options?.rows ?? ['row-1']);
   const columns = signal(['title', 'date', 'end-date', 'status']);
@@ -110,7 +111,8 @@ const createCalendarView = (options?: {
     },
     propertyTypeGet: (propertyId: string) => types.get(propertyId),
     propertyNameGet: (propertyId: string) => propertyId,
-    propertyDataGet: () => ({}),
+    propertyDataGet: (propertyId: string) =>
+      options?.propertyData?.[propertyId] ?? {},
     propertyReadonlyGet: () => false,
     serviceGet: (key: unknown) => {
       if (key !== DocDisplayMetaProvider) {
@@ -268,6 +270,64 @@ describe('CalendarSingleView', () => {
       ['row-2', day('2026-05-16'), undefined],
     ]);
     expect(view.rowEntries$.value[0]?.canResizeRange).toBe(true);
+  });
+
+  it('colors row entries from the selected color property option', () => {
+    const { view, viewData, values, types } = createCalendarView({
+      startColumnId: 'date',
+      rows: ['row-1', 'row-2'],
+      propertyData: {
+        status: {
+          options: [
+            { id: 'opt-done', value: 'Done', color: 'var(--affine-tag-red)' },
+            { id: 'opt-todo', value: 'Todo', color: 'custom-green' },
+          ],
+        },
+      },
+    });
+    types.set('status', 'select');
+    values.set('row-1:status', 'opt-done');
+    values.set('row-2:status', 'missing-option');
+
+    expect(view.colorMapping$.value).toEqual({
+      status: 'setup',
+      propertyId: undefined,
+    });
+    expect(view.rowEntries$.value.map(entry => entry.color)).toEqual([
+      undefined,
+      undefined,
+    ]);
+
+    view.setColorColumn('status');
+
+    expect(viewData.value.card.colorColumnId).toBe('status');
+    expect(view.colorMapping$.value).toEqual({
+      status: 'ready',
+      propertyId: 'status',
+    });
+    const [first, second] = view.rowEntries$.value;
+    expect(first?.color).toBeTruthy();
+    expect(first?.color).not.toBe('var(--affine-tag-red)');
+    expect(second?.color).toBeUndefined();
+
+    types.set('status', 'multi-select');
+    values.set('row-1:status', ['opt-todo', 'opt-done']);
+    viewData.value = { ...viewData.value };
+    expect(view.rowEntries$.value[0]?.color).toBe('custom-green');
+
+    view.setColorColumn(undefined);
+    expect(view.rowEntries$.value[0]?.color).toBeUndefined();
+  });
+
+  it('ignores a color property that is not a select', () => {
+    const { view } = createCalendarView({ startColumnId: 'date' });
+    view.setColorColumn('status');
+
+    expect(view.colorMapping$.value).toEqual({
+      status: 'setup',
+      propertyId: 'status',
+    });
+    expect(view.rowEntries$.value[0]?.color).toBeUndefined();
   });
 
   it('moves row range while preserving duration', () => {

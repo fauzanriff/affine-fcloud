@@ -5,6 +5,7 @@ import { type DeltaInsert, Text } from '@blocksuite/store';
 import { computed, type ReadonlySignal, signal } from '@preact/signals-core';
 import { Doc } from 'yjs';
 
+import { selectOptionColors } from '../../core/component/tags/colors.js';
 import { evalFilter } from '../../core/filter/eval.js';
 import { generateDefaultValues } from '../../core/filter/generate-default-values.js';
 import { FilterTrait, filterTraitKey } from '../../core/filter/trait.js';
@@ -51,6 +52,37 @@ const getDateData = (data: CalendarStoredViewData) => ({
   ...data.date,
   startColumnId: getStartColumnId(data),
 });
+
+const colorPropertyTypes = new Set(['select', 'multi-select']);
+
+const legacyTagColorMap = new Map(
+  selectOptionColors.map(option => [option.oldColor, option.color])
+);
+
+const normalizeOptionColor = (color: string) =>
+  legacyTagColorMap.get(color) ?? color;
+
+const getOptionColor = (
+  propertyData: unknown,
+  value: unknown
+): string | undefined => {
+  const optionId = Array.isArray(value) ? value[0] : value;
+  if (typeof optionId !== 'string') {
+    return;
+  }
+  const options = (propertyData as { options?: unknown } | undefined)?.options;
+  if (!Array.isArray(options)) {
+    return;
+  }
+  const option = options.find(
+    (item): item is { id: string; color: string } =>
+      typeof item === 'object' &&
+      item != null &&
+      (item as { id?: unknown }).id === optionId &&
+      typeof (item as { color?: unknown }).color === 'string'
+  );
+  return option?.color ? normalizeOptionColor(option.color) : undefined;
+};
 
 const getCardData = (data?: CalendarStoredViewData) => {
   if (data) {
@@ -276,6 +308,30 @@ export class CalendarSingleView extends SingleViewBase<CalendarStoredViewData> {
     };
   });
 
+  colorProperties$ = computed(() => {
+    return this.propertiesRaw$.value.filter(property =>
+      colorPropertyTypes.has(property.type$.value)
+    );
+  });
+
+  colorMapping$: ReadonlySignal<CalendarDateMapping> = computed(() => {
+    const propertyId = getCardData(this.data$.value).colorColumnId;
+    if (
+      propertyId &&
+      this.dataSource.properties$.value.includes(propertyId) &&
+      colorPropertyTypes.has(this.dataSource.propertyTypeGet(propertyId) ?? '')
+    ) {
+      return {
+        status: 'ready',
+        propertyId,
+      };
+    }
+    return {
+      status: 'setup',
+      propertyId,
+    };
+  });
+
   private readonly visibleCardProperties$ = computed(() => {
     const card = getCardData(this.data$.value);
     const visiblePropertyIds = card.visiblePropertyIds ?? [];
@@ -291,6 +347,11 @@ export class CalendarSingleView extends SingleViewBase<CalendarStoredViewData> {
       return [];
     }
     const endMapping = this.endDateMapping$.value;
+    const colorMapping = this.colorMapping$.value;
+    const colorPropertyData =
+      colorMapping.status === 'ready'
+        ? this.dataSource.propertyDataGet(colorMapping.propertyId)
+        : undefined;
     return this.rows$.value.flatMap(row => {
       const startAt = this.cellGetOrCreate(row.rowId, mapping.propertyId)
         .jsonValue$.value;
@@ -338,6 +399,14 @@ export class CalendarSingleView extends SingleViewBase<CalendarStoredViewData> {
         sourceId: 'database',
         rowId: row.rowId,
         title,
+        color:
+          colorMapping.status === 'ready'
+            ? getOptionColor(
+                colorPropertyData,
+                this.cellGetOrCreate(row.rowId, colorMapping.propertyId)
+                  .jsonValue$.value
+              )
+            : undefined,
         startAt,
         endAt: isValidTimestamp(endAt) && endAt >= startAt ? endAt : undefined,
         titleSegments,
@@ -412,6 +481,26 @@ export class CalendarSingleView extends SingleViewBase<CalendarStoredViewData> {
         endColumnId: propertyId,
       },
     }));
+  }
+
+  setColorColumn(propertyId: string | undefined) {
+    this.dataUpdate(data => ({
+      card: {
+        ...getCardData(data),
+        colorColumnId: propertyId,
+      },
+    }));
+  }
+
+  createColorColumn() {
+    const id = this.propertyAdd('end', {
+      type: 'select',
+      name: 'Color',
+    });
+    if (id) {
+      this.setColorColumn(id);
+    }
+    return id;
   }
 
   setWorkspaceCalendarEnabled(enabled: boolean) {
