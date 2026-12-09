@@ -355,7 +355,9 @@ test.describe('kanban view selection', () => {
       cellIndex: 0,
     });
 
-    await pressArrowDown(page, 3);
+    // The group-by checkbox is not rendered on desktop cards, so the card
+    // has two cells (title, text) and two presses wrap back to the title.
+    await pressArrowDown(page, 2);
     await assertKanbanCellSelected(page, {
       groupIndex: 0,
       cardIndex: 0,
@@ -366,7 +368,7 @@ test.describe('kanban view selection', () => {
     await assertKanbanCellSelected(page, {
       groupIndex: 0,
       cardIndex: 0,
-      cellIndex: 2,
+      cellIndex: 1,
     });
   });
 
@@ -394,7 +396,7 @@ test.describe('kanban view selection', () => {
     await assertKanbanCellSelected(page, {
       groupIndex: 0,
       cardIndex: 1,
-      cellIndex: 2,
+      cellIndex: 1,
     });
 
     await pressArrowDown(page);

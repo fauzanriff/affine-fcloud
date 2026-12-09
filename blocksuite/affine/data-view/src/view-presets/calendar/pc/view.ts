@@ -12,6 +12,7 @@ import {
   DateTimeIcon,
   IntegrationsIcon,
   LinkedPageIcon,
+  PaletteIcon,
   PlusIcon,
   TodayIcon,
 } from '@blocksuite/icons/lit';
@@ -399,6 +400,45 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
     return items;
   }
 
+  private getColorPropertyMenuItems(onDone: () => void): MenuConfig[] {
+    const selectedPropertyId = this.view.colorMapping$.value.propertyId;
+    const items: MenuConfig[] = [
+      menu.action({
+        name: 'None',
+        isSelected: !selectedPropertyId,
+        closeOnSelect: false,
+        select: () => {
+          this.view.setColorColumn(undefined);
+          onDone();
+        },
+      }),
+      ...this.view.colorProperties$.value.map(property =>
+        menu.action({
+          name: property.name$.value || 'Select',
+          isSelected: property.id === selectedPropertyId,
+          closeOnSelect: false,
+          select: () => {
+            this.view.setColorColumn(property.id);
+            onDone();
+          },
+        })
+      ),
+    ];
+    if (!this.view.readonly$.value) {
+      items.push(
+        menu.action({
+          name: 'Create select property',
+          closeOnSelect: false,
+          select: () => {
+            this.view.createColorColumn();
+            onDone();
+          },
+        })
+      );
+    }
+    return items;
+  }
+
   getViewOptionsSettingItems(
     navigateToSubPage: (title: string, getItems: () => MenuConfig[]) => void,
     goBack: () => void
@@ -475,6 +515,28 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
                     closeOnSelect: false,
                   }
                 )
+              );
+            },
+          }),
+          menu.action({
+            name: 'Date Color',
+            prefix: PaletteIcon(),
+            closeOnSelect: false,
+            postfix: html`<div
+                style="font-size:14px;color:var(--affine-text-secondary-color);"
+              >
+                ${
+                  this.view.colorMapping$.value.status === 'ready'
+                    ? this.view.propertyGetOrCreate(
+                        this.view.colorMapping$.value.propertyId
+                      ).name$.value
+                    : 'None'
+                }
+              </div>
+              ${ArrowRightSmallIcon()}`,
+            select: () => {
+              navigateToSubPage('Date Color', () =>
+                this.getColorPropertyMenuItems(goBack)
               );
             },
           }),
@@ -714,10 +776,11 @@ export class CalendarViewUI extends DataViewUIBase<CalendarViewUILogic> {
     const dndKey = segment
       ? `${entry.id}:${segment.weekIndex}:${segment.startIndex}`
       : `${entry.id}:day`;
-    const colorStyle =
-      entry.kind === 'external' && entry.color
+    const colorStyle = !entry.color
+      ? ''
+      : entry.kind === 'external'
         ? `--calendar-external-color:${entry.color};`
-        : '';
+        : `--calendar-entry-bg:${entry.color};--calendar-entry-hover-bg:color-mix(in srgb, ${entry.color} 88%, var(--affine-text-primary-color));--calendar-entry-text-color:var(--affine-text-primary-color);`;
     const segmentClass = segment
       ? `${segment.startsBeforeWeek ? 'continues-left' : ''} ${
           segment.endsAfterWeek ? 'continues-right' : ''

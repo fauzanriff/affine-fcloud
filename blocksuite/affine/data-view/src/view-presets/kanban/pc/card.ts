@@ -50,22 +50,6 @@ const styles = css`
     line-height: var(--data-view-cell-text-line-height);
   }
 
-  affine-data-view-kanban-card .card-header-icon {
-    padding: 4px;
-    background-color: var(--affine-background-secondary-color);
-    display: flex;
-    align-items: center;
-    border-radius: 4px;
-    width: max-content;
-  }
-
-  affine-data-view-kanban-card .card-header-icon svg {
-    width: 16px;
-    height: 16px;
-    fill: var(--affine-icon-color);
-    color: var(--affine-icon-color);
-  }
-
   affine-data-view-kanban-card .card-body {
     display: flex;
     flex-direction: column;
@@ -196,9 +180,6 @@ export class KanbanCard extends SignalWatcher(
         columns,
         v => v.id,
         column => {
-          if (this.view.isInHeader(column.id)) {
-            return '';
-          }
           return html` <affine-data-view-kanban-cell
             .contentOnly="${false}"
             data-column-id="${column.id}"
@@ -213,26 +194,14 @@ export class KanbanCard extends SignalWatcher(
   }
 
   private renderHeader(columns: KanbanColumn[]) {
-    if (!this.view.hasHeader(this.cardId)) {
+    if (!this.view.getHeaderTitle(this.cardId)) {
       return '';
     }
     const classList = classMap({
       'card-header': true,
       'has-divider': columns.length > 0,
     });
-    return html`
-      <div class="${classList}">${this.renderTitle()} ${this.renderIcon()}</div>
-    `;
-  }
-
-  private renderIcon() {
-    const icon = this.view.getHeaderIcon(this.cardId);
-    if (!icon) {
-      return;
-    }
-    return html` <div class="card-header-icon">
-      ${icon.cellGetOrCreate(this.cardId).value$.value}
-    </div>`;
+    return html` <div class="${classList}">${this.renderTitle()}</div> `;
   }
 
   private renderOps() {
@@ -302,8 +271,10 @@ export class KanbanCard extends SignalWatcher(
   }
 
   override render() {
+    // The group-by property is already shown by the column the card sits in,
+    // and cards change group by drag and drop, so its cell is not repeated.
     const columns = this.view.properties$.value.filter(
-      v => !this.view.isInHeader(v.id)
+      v => !this.view.isInHeader(v.id) && !this.view.isGroupByProperty(v.id)
     );
     this.style.border = this.isFocus$.value
       ? '1px solid var(--affine-primary-color)'
